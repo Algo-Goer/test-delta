@@ -1,0 +1,1 @@
+{"tests":[{"id":"simple-add","status":"pass"},{"id":"input-empty","status":"pass"},{"id":"old-bug","status":"fail"}]}
