@@ -7,7 +7,7 @@ node test-delta.mjs examples/before.json examples/after.json --json
 node --test test-delta.test.mjs
 ```
 JSON input schema: `{"tests":[{"id":"stable-unique-name","status":"pass"}]}`.
-Allowed statuses: pass, fail, error, skip. Duplicate ids and invalid statuses are rejected. The input file limit is 16 MiB. Output is deterministic and includes matched baseline coverage.
+Allowed statuses: pass, fail, error, skip. Duplicate ids and invalid statuses are rejected. Reports must be valid UTF-8 JSON (an optional leading UTF-8 BOM is accepted); malformed bytes are rejected instead of silently replacing test identities. The input file limit is 16 MiB. Output is deterministic and includes matched baseline coverage.
 
 Exit codes: 0 no newly detected regression, 1 regression/missing/new failure, 2 invalid input. A zero code is NOT an assertion that all tests passed; persistent failures appear separately.
 

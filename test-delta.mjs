@@ -19,7 +19,11 @@ export function readReport(path) {
   if (!stat.isFile() || stat.size > MAX_BYTES) throw new Error(path + ': expected regular file <= 16 MiB');
   const bytes = readFileSync(path);
   if(bytes.length > MAX_BYTES) throw new Error(path + ': file exceeded 16 MiB');
-  return parseReport(JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/,'')),path);
+  // Lossy UTF-8 decoding can turn distinct corrupt IDs into the same valid ID.
+  let decoded;
+  try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { throw new Error(path + ': invalid UTF-8'); }
+  return parseReport(JSON.parse(decoded),path);
 }
 export function compare(before, after) {
   const missing=[], introduced=[], regressions=[], improved=[], persistentFailures=[], unchanged=[];

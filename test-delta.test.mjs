@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compare, parseReport } from './test-delta.mjs';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 const make = (...pairs) => parseReport({tests:pairs.map(([id,status])=>({id,status}))});
 test('same suite has no new regression',()=>assert.equal(compare(make(['x','pass']),make(['x','pass'])).gate,'NO_NEW_REGRESSION'));
 test('missing test cannot silently inflate pass rate',()=>{let r=compare(make(['a','pass'],['b','pass']),make(['a','pass']));assert.equal(r.gate,'REGRESSION');assert.equal(r.coverage,0.5);assert.deepEqual(r.missing,[{id:'b',before:'pass'}]);});
@@ -17,3 +20,36 @@ test('ordering deterministic',()=>assert.deepEqual(compare(make(['z','pass'],['a
 test('actual CLI flags fixture regression and emits valid JSON',()=>{const r=spawnSync(process.execPath,['test-delta.mjs','examples/before.json','examples/after.json','--json'],{encoding:'utf8'});assert.equal(r.status,1);assert.equal(JSON.parse(r.stdout).missing.length,1);});
 test('actual CLI invalid input exits 2',()=>{const r=spawnSync(process.execPath,['test-delta.mjs','does-not-exist.json','examples/after.json'],{encoding:'utf8'});assert.equal(r.status,2);});
 
+function checkEncodedReports(baseline, candidate, expectedExit, fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'test-delta-encoding-'));
+  const before = join(dir, 'before.json'), after = join(dir, 'after.json');
+  try {
+    writeFileSync(before, baseline);
+    writeFileSync(after, candidate);
+    const result = spawnSync(process.execPath, ['test-delta.mjs', before, after, '--json'], {encoding:'utf8'});
+    assert.equal(result.status, expectedExit, result.stderr);
+    fn(result);
+  } finally {
+    unlinkSync(before); unlinkSync(after); rmdirSync(dir);
+  }
+}
+const prefix = Buffer.from('{"tests":[{"id":"');
+const suffix = Buffer.from('","status":"pass"}]}');
+const reportWith = bytes => Buffer.concat([prefix, Buffer.from(bytes), suffix]);
+test('CLI rejects invalid UTF-8 rather than matching replacement characters', () => {
+  checkEncodedReports(reportWith([0xef,0xbf,0xbd]), reportWith([0x80]), 2, result => {
+    assert.match(result.stderr, /invalid UTF-8/); assert.equal(result.stdout, '');
+  });
+});
+test('CLI rejects a truncated UTF-8 sequence in baseline', () => {
+  checkEncodedReports(reportWith([0xe2,0x82]), reportWith([0xef,0xbf,0xbd]), 2, result => assert.match(result.stderr, /invalid UTF-8/));
+});
+test('CLI accepts legitimate U+FFFD and optional UTF-8 BOM', () => {
+  const plain = reportWith([0xef,0xbf,0xbd]);
+  const bom = Buffer.concat([Buffer.from([0xef,0xbb,0xbf]), plain]);
+  checkEncodedReports(plain, bom, 0, result => assert.equal(JSON.parse(result.stdout).matched, 1));
+});
+test('CLI preserves valid non-ASCII test identities', () => {
+  const report = reportWith(Buffer.from('\u6d4b\u8bd5\u{1f600}'));
+  checkEncodedReports(report, report, 0, result => assert.equal(JSON.parse(result.stdout).unchanged[0].id, '\u6d4b\u8bd5\u{1f600}'));
+});
