@@ -15,3 +15,18 @@ All examples are synthetic and intentionally small. Future work: interoperabilit
 
 Initial public version. Licensed under MIT; see LICENSE.
 
+
+## Install locally (package release preparation)
+The npm package name `algo-goer-test-delta` is provisional; it is not yet published. From a clone, run `npm pack`, then install the generated `.tgz` into a separate project:
+
+```sh
+npm install --save-dev ./algo-goer-test-delta-0.1.0.tgz
+npx --no-install test-delta baseline.json current.json --json
+```
+
+Only the CLI, library, license and README are included. No post-install scripts, network calls or external runtime dependencies are required. The same exit codes are used by the standalone CLI and installed command. A CI workflow can run `npx --no-install test-delta` after generating the two reports. Use stable test identifiers and keep the baseline separate from the candidate. Never silently regenerate the baseline from the candidate.
+
+This release-preparation step does not publish to npm. The existing JSON schema remains unchanged; JUnit XML interoperability is planned separately.
+
+## GitHub Actions integration (pre-release)
+After the repository version is published and tagged, pin the action to the reviewed commit SHA in a workflow. It requires Node.js 18+ on the runner. Generate and store both reports before running it; the inputs are report file paths. An exit code of 1 fails the workflow on a detected regression; an exit code of 2 fails it on invalid input. A zero code means no *new* regression, not necessarily every test passed. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.

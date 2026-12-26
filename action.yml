@@ -1,0 +1,18 @@
+name: Test Delta
+description: Compare JSON test reports and fail on new regressions or missing baseline cases
+inputs:
+  baseline:
+    description: Path to the baseline JSON report
+    required: true
+  current:
+    description: Path to the candidate JSON report
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Compare reports
+      shell: bash
+      env:
+        TEST_DELTA_BASELINE: ${{ inputs.baseline }}
+        TEST_DELTA_CURRENT: ${{ inputs.current }}
+      run: node "$GITHUB_ACTION_PATH/bin/test-delta.mjs" "$TEST_DELTA_BASELINE" "$TEST_DELTA_CURRENT" --json

@@ -1,0 +1,15 @@
+{
+  "name": "algo-goer-test-delta",
+  "version": "0.1.0",
+  "description": "Compare structured test reports and fail CI on missing test cases or regressions.",
+  "type": "module",
+  "bin": {"test-delta": "./bin/test-delta.mjs"},
+  "exports": "./test-delta.mjs",
+  "files": ["bin/test-delta.mjs", "test-delta.mjs", "README.md", "LICENSE"],
+  "scripts": {"test": "node --test test-delta.test.mjs"},
+  "engines": {"node": ">=18"},
+  "license": "MIT",
+  "repository": {"type": "git", "url": "git+https://github.com/Algo-Goer/test-delta.git"},
+  "bugs": {"url": "https://github.com/Algo-Goer/test-delta/issues"},
+  "keywords": ["testing", "ci", "regression", "test-report"]
+}
