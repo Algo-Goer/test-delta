@@ -53,3 +53,35 @@ test('CLI preserves valid non-ASCII test identities', () => {
   const report = reportWith(Buffer.from('\u6d4b\u8bd5\u{1f600}'));
   checkEncodedReports(report, report, 0, result => assert.equal(JSON.parse(result.stdout).unchanged[0].id, '\u6d4b\u8bd5\u{1f600}'));
 });
+
+// Exhaust every documented transition instead of relying on handpicked examples.
+test('exhaustive status transition matrix', () => {
+  const states = ['pass','fail','error','skip'];
+  const expected = [
+    ['unchanged','regressions','regressions','regressions'],
+    ['improved','persistentFailures','persistentFailures','regressions'],
+    ['improved','persistentFailures','persistentFailures','regressions'],
+    ['improved','regressions','regressions','unchanged'],
+  ];
+  for (const [i,a] of states.entries()) for (const [j,b] of states.entries()) {
+    const result = compare(make(['case',a]), make(['case',b]));
+    const field = expected[i][j];
+    assert.equal(result[field].length, 1, `${a} -> ${b}`);
+    assert.equal(result.gate, field === 'regressions' ? 'REGRESSION' : 'NO_NEW_REGRESSION');
+    assert.equal(result.matched, 1);
+    assert.equal(result.coverage, 1);
+  }
+});
+test('exhaustive presence and coverage invariants', () => {
+  const states = ['pass','fail','error','skip',undefined];
+  for (const a of states) for (const b of states) {
+    const before = a ? make(['case',a]) : make();
+    const after = b ? make(['case',b]) : make();
+    const result = compare(before, after);
+    assert.equal(result.matched + result.missing.length, before.size);
+    assert.equal(result.matched + result.introduced.length, after.size);
+    assert.equal(result.baselineCount, before.size);
+    assert.equal(result.currentCount, after.size);
+    assert.equal(result.coverage, before.size ? result.matched / before.size : null);
+  }
+});
