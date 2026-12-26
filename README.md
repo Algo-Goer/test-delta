@@ -30,3 +30,6 @@ This release-preparation step does not publish to npm. The existing JSON schema 
 
 ## GitHub Actions integration (pre-release)
 After the repository version is published and tagged, pin the action to the reviewed commit SHA in a workflow. It requires Node.js 18+ on the runner. Generate and store both reports before running it; the inputs are report file paths. An exit code of 1 fails the workflow on a detected regression; an exit code of 2 fails it on invalid input. A zero code means no *new* regression, not necessarily every test passed. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.
+
+## Continuous integration
+The CI workflow runs the test suite, verifies offline installation of the packed CLI, and exercises the composite action on Windows and Linux with Node.js 18, 22 and 24. Node.js 18 is retained as a compatibility target; use a supported Node.js LTS version for new installations. The workflow uses synthetic reports only and read-only repository permissions.
