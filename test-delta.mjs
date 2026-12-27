@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseJUnit } from './junit.mjs';
 const MAX_BYTES = 16 * 1024 * 1024;
 const STATUS = new Set(['pass','fail','error','skip']);
 const cmp = (a,b) => a < b ? -1 : a > b ? 1 : 0;
@@ -23,7 +24,7 @@ export function readReport(path) {
   let decoded;
   try { decoded = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { throw new Error(path + ': invalid UTF-8'); }
-  return parseReport(JSON.parse(decoded),path);
+  return decoded.trimStart().startsWith('<') ? parseJUnit(decoded,path) : parseReport(JSON.parse(decoded),path);
 }
 export function compare(before, after) {
   const missing=[], introduced=[], regressions=[], improved=[], persistentFailures=[], unchanged=[];
@@ -44,10 +45,10 @@ export function compare(before, after) {
 }
 export function main(args) {
   if (args.length===1 && args[0]==='--help') {
-    console.log('Usage: node test-delta.mjs BASELINE.json CURRENT.json [--json]');
+    console.log('Usage: node test-delta.mjs BASELINE CURRENT [--json]');
     return 0;
   }
-  if (!(args.length===2 || (args.length===3 && args[2]==='--json'))) {console.error('Usage: node test-delta.mjs BASELINE.json CURRENT.json [--json]'); return 2;}
+  if (!(args.length===2 || (args.length===3 && args[2]==='--json'))) {console.error('Usage: node test-delta.mjs BASELINE CURRENT [--json]'); return 2;}
   try {
     const r=compare(readReport(args[0]),readReport(args[1]));
     if(args[2]==='--json') console.log(JSON.stringify(r,null,2));

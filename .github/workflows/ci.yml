@@ -21,6 +21,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm test
       - name: Verify installable package
         shell: bash
@@ -33,8 +34,15 @@ jobs:
           npm init -y >/dev/null
           npm install --ignore-scripts --offline --no-audit --no-fund "$archive"
           npx --no-install test-delta --help
+          npx --no-install test-delta "${GITHUB_WORKSPACE}/examples/junit.xml" "${GITHUB_WORKSPACE}/examples/junit.xml" --json
       - name: Verify composite action
         uses: ./
         with:
           baseline: examples/before.json
           current: examples/before.json
+
+      - name: Verify composite action with JUnit
+        uses: ./
+        with:
+          baseline: examples/junit.xml
+          current: examples/junit.xml

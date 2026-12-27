@@ -85,3 +85,37 @@ test('exhaustive presence and coverage invariants', () => {
     assert.equal(result.coverage, before.size ? result.matched / before.size : null);
   }
 });
+
+test('JUnit CLI handles nested suites, entities, failure and skipped outcomes', () => {
+  const before = '<testsuites><testsuite name="outer"><testsuite name="inner"><testcase classname="a&amp;b" name="one"/><testcase name="two"/><testcase name="three"><error/></testcase></testsuite></testsuite></testsuites>';
+  const after = '<testsuites><testsuite name="outer"><testsuite name="inner"><testcase classname="a&amp;b" name="one"><failure><![CDATA[<fake/>]]></failure></testcase><testcase name="two"><skipped/></testcase><testcase name="three"/></testsuite></testsuite></testsuites>';
+  checkEncodedReports(before,after,1,r=>{
+    const report=JSON.parse(r.stdout);
+    assert.equal(report.matched,3);
+    assert.equal(report.regressions.length,2);
+    assert.equal(report.improved.length,1);
+    assert.ok(report.regressions.some(x=>x.id===JSON.stringify([['outer','inner'],'two'])));
+  });
+});
+test('JUnit CLI supports mixed JSON and XML identities',() => {
+  const id=JSON.stringify(['Class','case']);
+  checkEncodedReports(JSON.stringify({tests:[{id,status:'pass'}]}),'<testsuite><testcase classname="Class" name="case"/></testsuite>',0,r=>assert.equal(JSON.parse(r.stdout).matched,1));
+});
+test('JUnit rejects malicious and ambiguous XML instead of reporting success',() => {
+  const baseline='<testsuite><testcase classname="C" name="ok"/></testsuite>';
+  for (const xml of [
+    '<!DOCTYPE testsuite [<!ENTITY x SYSTEM "file:///not-read">]><testsuite><testcase name="&x;"/></testsuite>',
+    '<testsuite><testcase name="oops"></testsuite>',
+    '<testsuite><testcase name="dup"/><testcase name="dup"/></testsuite>',
+    '<testsuite><testcase name="x"><failure/><skipped/></testcase></testsuite>',
+    '<testsuite><testcase name="x"><flakyFailure/></testcase></testsuite>',
+    '<testsuites><testcase name="misplaced"/></testsuites>',
+    '<?xml version="1.0" encoding="UTF-16"?><testsuite/>',
+    '<testsuite/><testsuite/>',
+    '<testsuite><testcase name="&unbound;"/></testsuite>'
+  ]) checkEncodedReports(baseline,xml,2,r=>{assert.equal(r.stdout,''); assert.match(r.stderr,/Invalid input/);});
+});
+test('JUnit identity tuple prevents ambiguous delimiter collisions',() => {
+  const xml='<testsuite><testcase classname="a.b" name="c"/><testcase classname="a" name="b.c"/></testsuite>';
+  checkEncodedReports(xml,xml,0,r=>assert.equal(JSON.parse(r.stdout).matched,2));
+});
