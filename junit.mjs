@@ -18,7 +18,7 @@ export function parseJUnit(xml, label='report') {
       if (name!=='testsuite' && name!=='testsuites') fail('expected testsuite or testsuites root');
       item={kind:name, suite:attributes.name};
     } else if (kind==='ignore' || kind==='outcome') {
-      if (name==='testcase' || name==='testsuite' || name==='testsuites') fail('misplaced JUnit testcase or suite');
+      if (name==='testcase' || name==='testsuite' || name==='testsuites' || resultTags.has(name)) fail('misplaced JUnit testcase, suite or outcome');
     } else if (kind==='testsuites' || kind==='testsuite') {
       if (name==='testsuite') item={kind:name,suite:attributes.name};
       else if (name==='testcase' && kind==='testsuite') {

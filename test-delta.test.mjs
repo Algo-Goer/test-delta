@@ -119,3 +119,20 @@ test('JUnit identity tuple prevents ambiguous delimiter collisions',() => {
   const xml='<testsuite><testcase classname="a.b" name="c"/><testcase classname="a" name="b.c"/></testsuite>';
   checkEncodedReports(xml,xml,0,r=>assert.equal(JSON.parse(r.stdout).matched,2));
 });
+
+
+// A testcase must not become a pass simply because its outcome is nested in metadata.
+test('JUnit rejects hidden outcome tags inside metadata or other outcomes', () => {
+  const baseline = '<testsuite><testcase name="x"/></testsuite>';
+  for (const xml of [
+    '<testsuite><testcase name="x"><properties><failure/></properties></testcase></testsuite>',
+    '<testsuite><testcase name="x"><system-out><error/></system-out></testcase></testsuite>',
+    '<testsuite><testcase name="x"><failure><skipped/></failure></testcase></testsuite>',
+    '<testsuite><properties><error/></properties><testcase name="x"/></testsuite>'
+  ]) checkEncodedReports(baseline, xml, 2, result => assert.match(result.stderr, /misplaced JUnit testcase, suite or outcome/));
+});
+test('JUnit still accepts outcome-looking text escaped or enclosed in CDATA', () => {
+  const baseline = '<testsuite><testcase name="x"/></testsuite>';
+  const after = '<testsuite><testcase name="x"><system-out><![CDATA[<failure/>]]></system-out><system-err>&lt;error/&gt;</system-err></testcase></testsuite>';
+  checkEncodedReports(baseline, after, 0, result => assert.equal(JSON.parse(result.stdout).matched, 1));
+});
