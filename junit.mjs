@@ -10,17 +10,30 @@ export function parseJUnit(xml, label='report') {
   });
   const resultTags = new Map([['failure','fail'], ['error','error'], ['skipped','skip']]);
   const metadata = new Set(['properties','system-out','system-err']);
+  const summaryFields = ['tests','failures','errors','skipped'];
+  const countFields = new Map([['fail','failures'],['error','errors'],['skip','skipped']]);
+  const suiteItem = (name, attributes) => {
+    const declared = {};
+    for (const field of summaryFields) {
+      if (attributes[field] === undefined) continue;
+      const value = Number(attributes[field]);
+      if (!/^\d+$/.test(attributes[field]) || !Number.isSafeInteger(value)) fail('invalid '+name+' '+field+' count');
+      declared[field] = value;
+    }
+    return {kind:name, suite:attributes.name, declared,
+      observed:{tests:0,failures:0,errors:0,skipped:0}};
+  };
   parser.on('opentag', ({name,attributes}) => {
     if (stack.length >= 128) fail('XML nesting exceeds 128 elements');
     const parent=stack.at(-1), kind=parent?.kind;
     let item={kind:'ignore'};
     if (!parent) {
       if (name!=='testsuite' && name!=='testsuites') fail('expected testsuite or testsuites root');
-      item={kind:name, suite:attributes.name};
+      item=suiteItem(name,attributes);
     } else if (kind==='ignore' || kind==='outcome') {
       if (name==='testcase' || name==='testsuite' || name==='testsuites' || resultTags.has(name)) fail('misplaced JUnit testcase, suite or outcome');
     } else if (kind==='testsuites' || kind==='testsuite') {
-      if (name==='testsuite') item={kind:name,suite:attributes.name};
+      if (name==='testsuite') item=suiteItem(name,attributes);
       else if (name==='testcase' && kind==='testsuite') {
         if (!attributes.name?.trim()) fail('testcase requires a nonempty name');
         const owner=attributes.classname?.trim() ? attributes.classname : stack.filter(e=>e.kind==='testsuite').map(e=>e.suite??'');
@@ -45,6 +58,18 @@ export function parseJUnit(xml, label='report') {
     if(item?.kind==='testcase') {
       if(cases.has(item.id)) fail('duplicate test id: '+item.id);
       cases.set(item.id,item.status);
+      const observed=stack.at(-1).observed;
+      observed.tests++;
+      const field=countFields.get(item.status);
+      if (field) observed[field]++;
+    } else if (item?.observed) {
+      for (const field of summaryFields) {
+        if (item.declared[field] > item.observed[field]) {
+          fail(item.kind+' declares '+item.declared[field]+' '+field+' but contains only '+item.observed[field]+' matching testcase records');
+        }
+      }
+      const parent=stack.at(-1);
+      if (parent?.observed) for (const field of summaryFields) parent.observed[field]+=item.observed[field];
     }
   });
   parser.write(xml).close();

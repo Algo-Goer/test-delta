@@ -136,3 +136,37 @@ test('JUnit still accepts outcome-looking text escaped or enclosed in CDATA', ()
   const after = '<testsuite><testcase name="x"><system-out><![CDATA[<failure/>]]></system-out><system-err>&lt;error/&gt;</system-err></testcase></testsuite>';
   checkEncodedReports(baseline, after, 0, result => assert.equal(JSON.parse(result.stdout).matched, 1));
 });
+
+// Aggregate counters must not claim tests or failures absent from the actual records.
+test('JUnit rejects summaries claiming missing testcase or outcome records', () => {
+  const baseline = '<testsuite><testcase name="present"/></testsuite>';
+  for (const xml of [
+    '<testsuite tests="2" failures="1"><testcase name="present"/></testsuite>',
+    '<testsuite tests="1" failures="1"><testcase name="present"/></testsuite>',
+    '<testsuite tests="1" errors="1"><testcase name="present"/></testsuite>',
+    '<testsuite tests="1" skipped="1"><testcase name="present"/></testsuite>',
+    '<testsuites tests="2"><testsuite tests="1"><testcase name="present"/></testsuite></testsuites>',
+    '<testsuites><testsuite tests="1" failures="1"><testcase name="present"/></testsuite><testsuite><testcase name="elsewhere"><failure/></testcase></testsuite></testsuites>',
+    '<testsuite tests="1"/>'
+  ]) checkEncodedReports(baseline, xml, 2, result => {
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /declares .* but contains only/);
+  });
+});
+test('JUnit rejects invalid declared counts', () => {
+  const baseline = '<testsuite><testcase name="present"/></testsuite>';
+  for (const n of ['-1','1.5','NaN','1e2','9007199254740992','']) {
+    checkEncodedReports(baseline, '<testsuite tests="'+n+'"><testcase name="present"/></testsuite>', 2, result => assert.match(result.stderr,/invalid testsuite tests count/));
+  }
+});
+test('JUnit accepts complete nested and direct-only suite summaries without replacing observed outcomes', () => {
+  const xml = '<testsuites tests="4" failures="1" errors="1" skipped="1"><testsuite name="outer" tests="1"><testcase name="direct"/><testsuite name="inner" tests="3" failures="1" errors="1" skipped="1"><testcase name="a"><failure/></testcase><testcase name="b"><error/></testcase><testcase name="c"><skipped/></testcase></testsuite></testsuite></testsuites>';
+  checkEncodedReports(xml,xml,0,result => {
+    const report=JSON.parse(result.stdout);
+    assert.equal(report.matched,4);
+    assert.equal(report.persistentFailures.length,2);
+  });
+  const a='<testsuite tests="1" failures="0"><testcase name="x"/></testsuite>';
+  const b='<testsuite tests="1" failures="0"><testcase name="x"><failure/></testcase></testsuite>';
+  checkEncodedReports(a,b,1,result=>assert.equal(JSON.parse(result.stdout).regressions.length,1));
+});
