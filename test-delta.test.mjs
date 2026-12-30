@@ -170,3 +170,51 @@ test('JUnit accepts complete nested and direct-only suite summaries without repl
   const b='<testsuite tests="1" failures="0"><testcase name="x"><failure/></testcase></testsuite>';
   checkEncodedReports(a,b,1,result=>assert.equal(JSON.parse(result.stdout).regressions.length,1));
 });
+
+// Node's native JUnit reporter emits top-level testcase elements with classname (and file on newer versions).
+test('native Node JUnit reports compare through the packaged CLI entry point', () => {
+  const dir=mkdtempSync(join(tmpdir(),'test-delta-node-junit-'));
+  const source=join(dir,'native.test.mjs'), before=join(dir,'before.xml'), after=join(dir,'after.xml');
+  try {
+    const generate=(failed,path) => {
+      writeFileSync(source, [
+        "import { test, describe, it } from 'node:test';",
+        "test('standalone stable',()=>{});",
+        "test('standalone changed',()=>{"+(failed?"throw Error('synthetic failure');":"")+"});",
+        "test('standalone skipped',{skip:true},()=>{});",
+        "describe('nested suite',()=>{it('nested stable',()=>{});});"
+      ].join('\n'));
+      const env={...process.env}; delete env.NODE_TEST_CONTEXT;
+      const report=spawnSync(process.execPath,['--test','--test-reporter=junit',source],{encoding:'utf8',env});
+      assert.equal(report.status,failed?1:0,report.stderr);
+      assert.match(report.stdout,/<testsuites>/);
+      writeFileSync(path,report.stdout,'utf8');
+    };
+    generate(false,before); generate(true,after);
+    const result=spawnSync(process.execPath,['bin/test-delta.mjs',before,after,'--json'],{encoding:'utf8'});
+    assert.equal(result.status,1,result.stderr);
+    const report=JSON.parse(result.stdout);
+    assert.equal(report.matched,4); assert.equal(report.coverage,1);
+    assert.deepEqual(report.regressions,[{id:JSON.stringify(['test','standalone changed']),before:'pass',after:'fail'}]);
+    assert.equal(report.unchanged.length,3);
+  } finally {
+    for (const p of [source,before,after]) { try { unlinkSync(p); } catch (e) { if(e.code!=='ENOENT') throw e; } }
+    rmdirSync(dir);
+  }
+});
+test('flat Node-style JUnit still rejects malformed inputs and ambiguous duplicates', () => {
+  const base='<testsuites><testcase name="x" classname="test" file="fixture.mjs"/></testsuites>';
+  for(const xml of [
+    '<testsuites><testcase name="x" classname=" "/></testsuites>',
+    '<testsuites><testcase name="x" file="fixture.mjs"/></testsuites>',
+    '<testsuites><testcase name="x" classname="test" file="a.mjs"/><testcase name="x" classname="test" file="b.mjs"/></testsuites>',
+    '<testsuites><testcase name="x" classname="test" file="fixture.mjs"><system-out><failure/></system-out></testcase></testsuites>',
+    '<testsuites tests="2"><testcase name="x" classname="test" file="fixture.mjs"/></testsuites>'
+  ]) checkEncodedReports(base,xml,2,r=>assert.equal(r.stdout,''));
+});
+
+test('Node 18/22-style flat records and newer file-tagged records share stable identities', () => {
+  const old='<testsuites><testcase name="x" classname="test"/></testsuites>';
+  const newer='<testsuites><testcase name="x" classname="test" file="another-checkout/fixture.mjs"/></testsuites>';
+  checkEncodedReports(old,newer,0,r=>assert.equal(JSON.parse(r.stdout).matched,1));
+});

@@ -34,7 +34,10 @@ export function parseJUnit(xml, label='report') {
       if (name==='testcase' || name==='testsuite' || name==='testsuites' || resultTags.has(name)) fail('misplaced JUnit testcase, suite or outcome');
     } else if (kind==='testsuites' || kind==='testsuite') {
       if (name==='testsuite') item=suiteItem(name,attributes);
-      else if (name==='testcase' && kind==='testsuite') {
+      // Node's native JUnit reporter emits classname-tagged cases directly
+      // inside testsuites. Keep rejecting unqualified flat cases and misplaced metadata.
+      else if (name==='testcase' && (kind==='testsuite' ||
+        (kind==='testsuites' && stack.length===1 && attributes.classname?.trim()))) {
         if (!attributes.name?.trim()) fail('testcase requires a nonempty name');
         const owner=attributes.classname?.trim() ? attributes.classname : stack.filter(e=>e.kind==='testsuite').map(e=>e.suite??'');
         item={kind:'testcase',id:JSON.stringify([owner,attributes.name]),status:'pass',hasOutcome:false};

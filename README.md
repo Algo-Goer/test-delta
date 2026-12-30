@@ -33,6 +33,21 @@ This release-preparation step does not publish to npm. The existing JSON schema 
 
 JUnit XML (UTF-8) is automatically detected by the first non-whitespace character. Both a testsuite and a testsuites wrapper with nested suites are accepted. Testcase outcomes are mapped from failure, error, and skipped elements; absence indicates pass. DTDs, malformed XML, ambiguous or misplaced outcomes (including outcome elements inside metadata), unknown structural extensions, duplicate identities and excessive nesting are rejected. XML identity is the JSON-serialized tuple [classname, name]; when classname is absent or blank, the first tuple member is the nested suite-name array. For mixed JSON/XML reports, JSON ids must exactly match these serialized tuples. Summary counts are not used in place of testcase records. When present, tests, failures, errors and skipped must be nonnegative safe integers; a suite or wrapper declaring more records than actually present in its subtree is rejected as incomplete. Lower counts are allowed because some producers summarize direct children only; the observed testcase records always determine outcomes.
 
+### Node.js native JUnit reporter
+
+Node's built-in test runner can emit JUnit directly. Top-level testcase records in its testsuites wrapper are supported when a nonempty classname attribute is present (the file attribute is optional), as are conventional nested suites. Use unique test names within each classname: absolute file paths are intentionally excluded from identities so different checkout directories do not cause false missing tests. Ambiguous duplicate identities are rejected.
+
+For example, capture separate runs using Node 18.17+ (or a current supported LTS):
+
+```sh
+node --test --test-reporter=junit > baseline.xml
+# Capture the candidate's report from the candidate revision, even if its tests fail.
+node --test --test-reporter=junit > current.xml
+node bin/test-delta.mjs baseline.xml current.xml --json
+```
+
+Keep the original baseline separately. A failed candidate test runner can still emit a valid report; ensure your CI captures it before running Test Delta, and do not treat Test Delta as a replacement for the runner's failure status.
+
 ## GitHub Actions integration (pre-release)
 After the repository version is published and tagged, pin the action to the reviewed commit SHA in a workflow. It requires Node.js 18+ on the runner. Generate and store both reports before running it; the inputs are report file paths. An exit code of 1 fails the workflow on a detected regression; an exit code of 2 fails it on invalid input. A zero code means no *new* regression, not necessarily every test passed. The action installs the pinned parser from the checked-in lockfile, without lifecycle scripts. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.
 
