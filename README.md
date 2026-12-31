@@ -12,6 +12,12 @@ Allowed statuses: pass, fail, error, skip. Duplicate ids and invalid statuses ar
 
 Exit codes: 0 no newly detected regression, 1 regression/missing/new failure, 2 invalid input. A zero code is NOT an assertion that all tests passed; persistent failures appear separately.
 
+For CI jobs that always expect a nonempty baseline, add `--require-baseline`. This fails with exit code 2 if the baseline contains zero tests (JSON or XML). Without this opt-in, an empty baseline is permitted for a first run and its coverage is `null`, not 100%. A nonempty baseline against an empty candidate is still a regression (exit 1).
+
+```sh
+node bin/test-delta.mjs baseline.xml current.xml --json --require-baseline
+```
+
 All examples are synthetic and intentionally small. Future work: additional report formats, more tests for edge cases, and maintainers' usability feedback.
 
 Initial public version. Licensed under MIT; see LICENSE.

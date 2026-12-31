@@ -20,19 +20,34 @@ test('ordering deterministic',()=>assert.deepEqual(compare(make(['z','pass'],['a
 test('actual CLI flags fixture regression and emits valid JSON',()=>{const r=spawnSync(process.execPath,['test-delta.mjs','examples/before.json','examples/after.json','--json'],{encoding:'utf8'});assert.equal(r.status,1);assert.equal(JSON.parse(r.stdout).missing.length,1);});
 test('actual CLI invalid input exits 2',()=>{const r=spawnSync(process.execPath,['test-delta.mjs','does-not-exist.json','examples/after.json'],{encoding:'utf8'});assert.equal(r.status,2);});
 
-function checkEncodedReports(baseline, candidate, expectedExit, fn) {
+function checkEncodedReports(baseline, candidate, expectedExit, fn, extraArgs=[]) {
   const dir = mkdtempSync(join(tmpdir(), 'test-delta-encoding-'));
   const before = join(dir, 'before.json'), after = join(dir, 'after.json');
   try {
     writeFileSync(before, baseline);
     writeFileSync(after, candidate);
-    const result = spawnSync(process.execPath, ['test-delta.mjs', before, after, '--json'], {encoding:'utf8'});
+    const result = spawnSync(process.execPath, ['bin/test-delta.mjs', before, after, '--json', ...extraArgs], {encoding:'utf8'});
     assert.equal(result.status, expectedExit, result.stderr);
     fn(result);
   } finally {
     unlinkSync(before); unlinkSync(after); rmdirSync(dir);
   }
 }
+test('optional baseline guard prevents vacuous green reports in CI', () => {
+  const empty=JSON.stringify({tests:[]});
+  const full=JSON.stringify({tests:[{id:'one',status:'pass'}]});
+  checkEncodedReports(empty,full,0,r=>assert.equal(JSON.parse(r.stdout).coverage,null));
+  for(const baseline of [empty,'<testsuite tests="0"/>']) {
+    checkEncodedReports(baseline,full,2,r=>{assert.equal(r.stdout,''); assert.match(r.stderr,/baseline contains no testcases/);},['--require-baseline']);
+    checkEncodedReports(baseline,empty,2,r=>assert.match(r.stderr,/baseline contains no testcases/),['--require-baseline']);
+  }
+  checkEncodedReports(full,full,0,r=>assert.equal(JSON.parse(r.stdout).matched,1),['--require-baseline']);
+  checkEncodedReports(full,empty,1,r=>assert.equal(JSON.parse(r.stdout).missing.length,1),['--require-baseline']);
+});
+test('CLI rejects duplicate and unknown options rather than silently ignoring them', () => {
+  const full=JSON.stringify({tests:[{id:'one',status:'pass'}]});
+  for(const flag of ['--json','--typo']) checkEncodedReports(full,full,2,r=>{assert.equal(r.stdout,''); assert.match(r.stderr,/Usage:/);},[flag]);
+});
 const prefix = Buffer.from('{"tests":[{"id":"');
 const suffix = Buffer.from('","status":"pass"}]}');
 const reportWith = bytes => Buffer.concat([prefix, Buffer.from(bytes), suffix]);

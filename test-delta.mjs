@@ -44,14 +44,18 @@ export function compare(before, after) {
   return {gate, baselineCount, currentCount, matched, coverage: baselineCount===0?null:matched/baselineCount, missing, regressions, introduced, newFailures, improved, persistentFailures, unchanged};
 }
 export function main(args) {
+  const usage='Usage: node test-delta.mjs BASELINE CURRENT [--json] [--require-baseline]';
   if (args.length===1 && args[0]==='--help') {
-    console.log('Usage: node test-delta.mjs BASELINE CURRENT [--json]');
+    console.log(usage);
     return 0;
   }
-  if (!(args.length===2 || (args.length===3 && args[2]==='--json'))) {console.error('Usage: node test-delta.mjs BASELINE CURRENT [--json]'); return 2;}
+  const flags=args.slice(2), options=new Set(flags);
+  if (args.length<2 || flags.length!==options.size || flags.some(flag=>flag!=='--json' && flag!=='--require-baseline')) {console.error(usage); return 2;}
   try {
-    const r=compare(readReport(args[0]),readReport(args[1]));
-    if(args[2]==='--json') console.log(JSON.stringify(r,null,2));
+    const before=readReport(args[0]), after=readReport(args[1]);
+    if(options.has('--require-baseline') && !before.size) throw new Error('baseline contains no testcases (--require-baseline)');
+    const r=compare(before,after);
+    if(options.has('--json')) console.log(JSON.stringify(r,null,2));
     else {
       console.log(r.gate + '\nMatched: '+r.matched+'/'+r.baselineCount+'; current: '+r.currentCount);
       for(const field of ['missing','regressions','newFailures','persistentFailures','improved','introduced']) {
