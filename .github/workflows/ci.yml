@@ -46,3 +46,37 @@ jobs:
         with:
           baseline: examples/junit.xml
           current: examples/junit.xml
+          require-baseline: 'true'
+
+      - name: Verify default permits empty baseline
+        uses: ./
+        with:
+          baseline: examples/empty.json
+          current: examples/empty.json
+
+      - name: Reject empty baseline with guard
+        id: empty_guard
+        continue-on-error: true
+        uses: ./
+        with:
+          baseline: examples/empty.json
+          current: examples/empty.json
+          require-baseline: 'true'
+
+      - name: Reject malformed baseline guard
+        id: invalid_guard
+        continue-on-error: true
+        uses: ./
+        with:
+          baseline: examples/before.json
+          current: examples/before.json
+          require-baseline: 'yes'
+
+      - name: Verify expected guard failures
+        shell: bash
+        env:
+          EMPTY_OUTCOME: ${{ steps.empty_guard.outcome }}
+          INVALID_OUTCOME: ${{ steps.invalid_guard.outcome }}
+        run: |
+          test "$EMPTY_OUTCOME" = failure
+          test "$INVALID_OUTCOME" = failure

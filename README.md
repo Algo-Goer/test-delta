@@ -55,7 +55,17 @@ node bin/test-delta.mjs baseline.xml current.xml --json
 Keep the original baseline separately. A failed candidate test runner can still emit a valid report; ensure your CI captures it before running Test Delta, and do not treat Test Delta as a replacement for the runner's failure status.
 
 ## GitHub Actions integration (pre-release)
-After the repository version is published and tagged, pin the action to the reviewed commit SHA in a workflow. It requires Node.js 18+ on the runner. Generate and store both reports before running it; the inputs are report file paths. An exit code of 1 fails the workflow on a detected regression; an exit code of 2 fails it on invalid input. A zero code means no *new* regression, not necessarily every test passed. The action installs the pinned parser from the checked-in lockfile, without lifecycle scripts. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.
+After the repository version is published and tagged, pin the action to the reviewed commit SHA in a workflow. It requires Node.js 18+ on the runner. Generate and store both reports before running it; the inputs are report file paths. An exit code of 1 fails the workflow on a detected regression; an exit code of 2 fails it on invalid input. A zero code means no *new* regression, not necessarily every test passed. The optional action input `require-baseline` accepts the literal strings `'true'` or `'false'` (default: `'false'`). Set it to `'true'` when your CI requires a nonempty baseline. An empty baseline then exits 2, matching the CLI's `--require-baseline` behavior; invalid input values also fail with exit 2 instead of silently disabling the guard.
+
+```yaml
+- uses: Algo-Goer/test-delta@<reviewed-commit-sha>
+  with:
+    baseline: reports/baseline.xml
+    current: reports/current.xml
+    require-baseline: 'true'
+```
+
+The action installs the pinned parser from the checked-in lockfile, without lifecycle scripts. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.
 
 ## Continuous integration
 The CI workflow runs the test suite, verifies offline installation of the packed CLI, and exercises the composite action on Windows and Linux with Node.js 18, 22 and 24. Node.js 18 is retained as a compatibility target; use a supported Node.js LTS version for new installations. The workflow uses synthetic reports only and read-only repository permissions.

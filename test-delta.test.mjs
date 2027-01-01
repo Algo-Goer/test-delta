@@ -233,3 +233,42 @@ test('Node 18/22-style flat records and newer file-tagged records share stable i
   const newer='<testsuites><testcase name="x" classname="test" file="another-checkout/fixture.mjs"/></testsuites>';
   checkEncodedReports(old,newer,0,r=>assert.equal(JSON.parse(r.stdout).matched,1));
 });
+
+test('actual composite action entry point preserves default and enforces the opt-in baseline gate', () => {
+  const run = (required, current='examples/empty.json', baseline='examples/empty.json') => {
+    const env = {...process.env, TEST_DELTA_BASELINE:baseline, TEST_DELTA_CURRENT:current};
+    if (required === undefined) delete env.TEST_DELTA_REQUIRE_BASELINE;
+    else env.TEST_DELTA_REQUIRE_BASELINE=required;
+    return spawnSync(process.execPath,['github-action.mjs'],{encoding:'utf8',env});
+  };
+  for (const required of [undefined, 'false']) {
+    const result=run(required);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(JSON.parse(result.stdout).coverage,null);
+  }
+  const rejected=run('true');
+  assert.equal(rejected.status,2);
+  assert.equal(rejected.stdout,'');
+  assert.match(rejected.stderr,/baseline contains no testcases/);
+  const passed=run('true','examples/before.json','examples/before.json');
+  assert.equal(passed.status,0,passed.stderr);
+  assert.equal(JSON.parse(passed.stdout).coverage,1);
+  const regression=run('true','examples/empty.json','examples/before.json');
+  assert.equal(regression.status,1,regression.stderr);
+  assert.equal(JSON.parse(regression.stdout).gate,'REGRESSION');
+});
+
+test('composite action rejects malformed boolean and missing report paths', () => {
+  const env={...process.env,TEST_DELTA_BASELINE:'examples/before.json',TEST_DELTA_CURRENT:'examples/before.json'};
+  for(const value of ['', 'TRUE', 'yes', 'false --json', '$(echo injected)']) {
+    const result=spawnSync(process.execPath,['github-action.mjs'],{encoding:'utf8',env:{...env,TEST_DELTA_REQUIRE_BASELINE:value}});
+    assert.equal(result.status,2);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,/must be exactly true or false/);
+  }
+  for(const name of ['TEST_DELTA_BASELINE','TEST_DELTA_CURRENT']) {
+    const result=spawnSync(process.execPath,['github-action.mjs'],{encoding:'utf8',env:{...env,[name]:''}});
+    assert.equal(result.status,2);
+    assert.match(result.stderr,/Both baseline and current/);
+  }
+});

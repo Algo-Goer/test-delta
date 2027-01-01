@@ -7,6 +7,10 @@ inputs:
   current:
     description: Path to the candidate JSON or JUnit XML report
     required: true
+  require-baseline:
+    description: Require at least one baseline testcase (true or false)
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -18,4 +22,5 @@ runs:
       env:
         TEST_DELTA_BASELINE: ${{ inputs.baseline }}
         TEST_DELTA_CURRENT: ${{ inputs.current }}
-      run: node "$GITHUB_ACTION_PATH/bin/test-delta.mjs" "$TEST_DELTA_BASELINE" "$TEST_DELTA_CURRENT" --json
+        TEST_DELTA_REQUIRE_BASELINE: ${{ inputs.require-baseline }}
+      run: node "$GITHUB_ACTION_PATH/github-action.mjs"
