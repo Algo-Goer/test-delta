@@ -44,18 +44,23 @@ export function compare(before, after) {
   return {gate, baselineCount, currentCount, matched, coverage: baselineCount===0?null:matched/baselineCount, missing, regressions, introduced, newFailures, improved, persistentFailures, unchanged};
 }
 export function main(args) {
-  const usage='Usage: node test-delta.mjs BASELINE CURRENT [--json] [--require-baseline]';
+  const usage='Usage: node test-delta.mjs BASELINE CURRENT [--json | --summary] [--require-baseline]';
   if (args.length===1 && args[0]==='--help') {
     console.log(usage);
     return 0;
   }
   const flags=args.slice(2), options=new Set(flags);
-  if (args.length<2 || flags.length!==options.size || flags.some(flag=>flag!=='--json' && flag!=='--require-baseline')) {console.error(usage); return 2;}
+  if (args.length<2 || flags.length!==options.size || flags.some(flag=>flag!=='--json' && flag!=='--summary' && flag!=='--require-baseline') || (options.has('--json') && options.has('--summary'))) {console.error(usage); return 2;}
   try {
     const before=readReport(args[0]), after=readReport(args[1]);
     if(options.has('--require-baseline') && !before.size) throw new Error('baseline contains no testcases (--require-baseline)');
     const r=compare(before,after);
-    if(options.has('--json')) console.log(JSON.stringify(r,null,2));
+    if(options.has('--summary')) {
+      const {gate, baselineCount, currentCount, matched, coverage}=r;
+      const summary={gate,baselineCount,currentCount,matched,coverage};
+      for(const field of ['missing','regressions','introduced','newFailures','improved','persistentFailures','unchanged']) summary[field]=r[field].length;
+      console.log(JSON.stringify(summary,null,2));
+    } else if(options.has('--json')) console.log(JSON.stringify(r,null,2));
     else {
       console.log(r.gate + '\nMatched: '+r.matched+'/'+r.baselineCount+'; current: '+r.currentCount);
       for(const field of ['missing','regressions','newFailures','persistentFailures','improved','introduced']) {
@@ -65,7 +70,6 @@ export function main(args) {
       console.log('NO_NEW_REGRESSION does not certify every test passes.');
     }
     return r.gate==='REGRESSION'?1:0;
-  } catch(e) {console.error('Invalid input: '+String(e.message).replace(/[\r\n]/g,' '));return 2;}
+  } catch(e) {console.error(options.has('--summary') ? 'Invalid input: details suppressed by --summary' : 'Invalid input: '+String(e.message).replace(/[\r\n]/g,' '));return 2;}
 }
 if(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main(process.argv.slice(2));
-

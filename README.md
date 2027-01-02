@@ -18,6 +18,8 @@ For CI jobs that always expect a nonempty baseline, add `--require-baseline`. Th
 node bin/test-delta.mjs baseline.xml current.xml --json --require-baseline
 ```
 
+For CI logs that should not include test names, use `--summary` in place of `--json`: it emits the same gate, counts and coverage as JSON, but category arrays are replaced by their lengths and invalid-input details are suppressed. `--summary` and `--json` are mutually exclusive. The gate and exit codes are unchanged. Keep detailed logs private when diagnosing errors. This only redacts output from Test Delta itself; it does not redact the CI runner, other commands, or published artifacts.
+
 All examples are synthetic and intentionally small. Future work: additional report formats, more tests for edge cases, and maintainers' usability feedback.
 
 Initial public version. Licensed under MIT; see LICENSE.
@@ -65,7 +67,9 @@ After the repository version is published and tagged, pin the action to the revi
     require-baseline: 'true'
 ```
 
-The action installs the pinned parser from the checked-in lockfile, without lifecycle scripts. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility.
+Set `summary-only: 'true'` to print only aggregate counts, optionally together with `require-baseline: 'true'`. The default `'false'` preserves the detailed JSON output; invalid settings fail with exit 2. In summary mode the action uses the CLI's redacted error message as well.
+
+The action installs the pinned parser from the checked-in lockfile, without lifecycle scripts. The action does not execute code from reports or transmit their contents to external services. Its JSON output is printed to the workflow log, so use only reports appropriate for that log's visibility; summary-only mode does not protect data elsewhere in the workflow.
 
 ## Continuous integration
 The CI workflow runs the test suite, verifies offline installation of the packed CLI, and exercises the composite action on Windows and Linux with Node.js 18, 22 and 24. Node.js 18 is retained as a compatibility target; use a supported Node.js LTS version for new installations. The workflow uses synthetic reports only and read-only repository permissions.

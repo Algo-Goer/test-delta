@@ -80,3 +80,26 @@ jobs:
         run: |
           test "$EMPTY_OUTCOME" = failure
           test "$INVALID_OUTCOME" = failure
+
+      - name: Verify summary-only action
+        uses: ./
+        with:
+          baseline: examples/junit.xml
+          current: examples/junit.xml
+          require-baseline: 'true'
+          summary-only: 'true'
+
+      - name: Reject malformed summary-only setting
+        id: invalid_summary
+        continue-on-error: true
+        uses: ./
+        with:
+          baseline: examples/before.json
+          current: examples/before.json
+          summary-only: 'yes'
+
+      - name: Verify summary-only validation
+        shell: bash
+        env:
+          SUMMARY_OUTCOME: ${{ steps.invalid_summary.outcome }}
+        run: test "$SUMMARY_OUTCOME" = failure

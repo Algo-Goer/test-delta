@@ -26,7 +26,7 @@ function checkEncodedReports(baseline, candidate, expectedExit, fn, extraArgs=[]
   try {
     writeFileSync(before, baseline);
     writeFileSync(after, candidate);
-    const result = spawnSync(process.execPath, ['bin/test-delta.mjs', before, after, '--json', ...extraArgs], {encoding:'utf8'});
+    const result = spawnSync(process.execPath, ['bin/test-delta.mjs', before, after, ...(extraArgs.includes('--summary') ? [] : ['--json']), ...extraArgs], {encoding:'utf8'});
     assert.equal(result.status, expectedExit, result.stderr);
     fn(result);
   } finally {
@@ -271,4 +271,39 @@ test('composite action rejects malformed boolean and missing report paths', () =
     assert.equal(result.status,2);
     assert.match(result.stderr,/Both baseline and current/);
   }
+});
+
+test('summary mode retains full gate and counters without exposing test identities', () => {
+  const before=JSON.stringify({tests:[{id:'secret-pass',status:'pass'},{id:'secret-missing',status:'pass'},{id:'secret-persistent',status:'fail'},{id:'secret-fixed',status:'error'}]});
+  const after=JSON.stringify({tests:[{id:'secret-pass',status:'skip'},{id:'secret-persistent',status:'fail'},{id:'secret-fixed',status:'pass'},{id:'secret-new',status:'error'}]});
+  checkEncodedReports(before,after,1,r=>assert.deepEqual(JSON.parse(r.stdout).missing,[{id:'secret-missing',before:'pass'}]));
+  checkEncodedReports(before,after,1,r=>{
+    assert.doesNotMatch(r.stdout+r.stderr,/secret-/);
+    assert.deepEqual(JSON.parse(r.stdout),{gate:'REGRESSION',baselineCount:4,currentCount:4,matched:3,coverage:.75,missing:1,regressions:1,introduced:1,newFailures:1,improved:1,persistentFailures:1,unchanged:1});
+  },['--summary']);
+});
+test('summary mode returns safe invalid-input message and null coverage without changing gate semantics', () => {
+  const full=JSON.stringify({tests:[{id:'secret-case',status:'pass'}]});
+  const empty=JSON.stringify({tests:[]});
+  checkEncodedReports(full,full,0,r=>{assert.doesNotMatch(r.stdout,/secret-/);assert.equal(JSON.parse(r.stdout).unchanged,1);},['--summary']);
+  checkEncodedReports(empty,full,0,r=>assert.equal(JSON.parse(r.stdout).coverage,null),['--summary']);
+  checkEncodedReports(empty,full,2,r=>{assert.equal(r.stdout,'');assert.match(r.stderr,/Invalid input/);},['--summary','--require-baseline']);
+  const dup=JSON.stringify({tests:[{id:'secret-duplicate',status:'pass'},{id:'secret-duplicate',status:'fail'}]});
+  checkEncodedReports(full,dup,2,r=>{assert.equal(r.stdout,'');assert.match(r.stderr,/Invalid input/);assert.doesNotMatch(r.stderr,/secret-/);},['--summary']);
+});
+test('composite summary-only emits redacted counts and rejects malformed setting', () => {
+  const env={...process.env,TEST_DELTA_BASELINE:'examples/before.json',TEST_DELTA_CURRENT:'examples/after.json',TEST_DELTA_REQUIRE_BASELINE:'true'};
+  const run=value=>spawnSync(process.execPath,['github-action.mjs'],{encoding:'utf8',env:{...env,TEST_DELTA_SUMMARY_ONLY:value}});
+  const full=run('false'); assert.equal(full.status,1,full.stderr); assert.ok(Array.isArray(JSON.parse(full.stdout).missing));
+  const summary=run('true'); assert.equal(summary.status,1,summary.stderr); assert.equal(JSON.parse(summary.stdout).missing,1);
+  for(const value of ['','yes','TRUE']) { const invalid=run(value);assert.equal(invalid.status,2);assert.equal(invalid.stdout,'');assert.match(invalid.stderr,/summary-only must be exactly true or false/); }
+});
+
+test('summary mode redacts JUnit identities and rejects conflicting or duplicate output options', () => {
+  const baseline='<testsuite><testcase classname="secret-class" name="secret-case"/></testsuite>';
+  const after='<testsuite><testcase classname="secret-class" name="secret-case"><failure>secret-message</failure></testcase></testsuite>';
+  checkEncodedReports(baseline,after,1,r=>{assert.equal(JSON.parse(r.stdout).regressions,1);assert.doesNotMatch(r.stdout+r.stderr,/secret-/);},['--summary']);
+  const duplicate='<testsuite><testcase name="secret-dup"/><testcase name="secret-dup"/></testsuite>';
+  checkEncodedReports(baseline,duplicate,2,r=>{assert.equal(r.stdout,'');assert.doesNotMatch(r.stderr,/secret-/);},['--summary']);
+  for(const other of ['--json','--summary']) checkEncodedReports(baseline,after,2,r=>assert.match(r.stderr,/Usage:/),['--summary',other]);
 });
